@@ -1,0 +1,219 @@
+"""Dauerhaftes Archiv der Assist-Gespräche.
+
+Basiert auf `voice_logs` von Olli Sulopuisto (MIT). Änderungen gegenüber dem
+Original: Löschen mit Tombstones (damit der Sekunden-Poll gelöschte Turns nicht
+zurückholt), Löschen aller Einträge, einmaliger Import des alten Archivs.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN, LEGACY_STORE_PATTERN, UPDATED_EVENT
+from .history import history_page
+
+_LOGGER = logging.getLogger(__name__)
+
+STORE_VERSION = 1
+STORAGE_DIR = Path("/config/.storage")
+
+
+def _cutoff(retention_days: int) -> datetime:
+    return datetime.now(timezone.utc) - timedelta(days=max(0, retention_days))
+
+
+def _created_at(record: dict[str, Any]) -> datetime | None:
+    raw = str(record.get("created_at") or "")
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+class TranscriptStore:
+    """Alle abgeschlossenen Text-Turns; die Oberfläche blättert darüber."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self.hass = hass
+        self.entry_id = entry_id
+        self._store = Store(hass, STORE_VERSION, f"{DOMAIN}_{entry_id}_transcripts")
+        self._write_lock = asyncio.Lock()
+        self.records: list[dict[str, Any]] = []
+        self.deleted_ids: set[str] = set()
+        self.active_turn: dict[str, Any] | None = None
+        self.active_updated = ""
+        self.retention_days = 90
+        self.updated_at = ""
+
+    # ---------- Laden / Speichern ----------
+    async def async_load(self) -> None:
+        data = await self._store.async_load()
+        if not isinstance(data, dict):
+            return
+        records = data.get("records", [])
+        self.records = records if isinstance(records, list) else []
+        self.updated_at = str(data.get("updated_at", ""))
+        deleted = data.get("deleted_ids", [])
+        self.deleted_ids = {str(item) for item in deleted} if isinstance(deleted, list) else set()
+
+    async def _async_save(self) -> None:
+        self.updated_at = datetime.now().astimezone().isoformat(timespec="microseconds")
+        await self._store.async_save(
+            {
+                "records": self.records,
+                "updated_at": self.updated_at,
+                "deleted_ids": sorted(self.deleted_ids),
+            }
+        )
+        self._fire_updated()
+
+    def _fire_updated(self) -> None:
+        self.hass.bus.async_fire(UPDATED_EVENT, {"entry_id": self.entry_id})
+
+    # ---------- Zugriff ----------
+    @property
+    def latest(self) -> dict[str, Any] | None:
+        return self.records[0] if self.records else None
+
+    def page(
+        self,
+        *,
+        query: str = "",
+        include_hidden: bool = False,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        return history_page(
+            self.records,
+            query=query,
+            include_hidden=include_hidden,
+            offset=offset,
+            limit=limit,
+        )
+
+    # ---------- Schreiben ----------
+    async def async_add(self, turn: dict[str, Any]) -> bool:
+        """Einen abgeschlossenen Lauf genau einmal ablegen."""
+        run_id = str(turn.get("run_id") or turn.get("id") or "")
+        if not run_id or not turn.get("finished"):
+            return False
+        if run_id in self.deleted_ids:
+            # Vom Nutzer gelöscht: der Poll darf ihn nicht zurückholen.
+            return False
+        async with self._write_lock:
+            existing = next((r for r in self.records if r.get("run_id") == run_id), None)
+            if existing is not None:
+                if "actions" in existing:
+                    return False
+                existing["actions"] = turn.get("actions", [])
+                existing.setdefault("debug", {})["tool_names"] = turn.get("debug", {}).get("tool_names", [])
+                await self._async_save()
+                return True
+            record = {**turn, "id": run_id, "run_id": run_id, "hidden": False}
+            self.records.insert(0, record)
+            self._prune_records()
+            await self._async_save()
+        return True
+
+    async def async_set_hidden(self, conversation_id: str, hidden: bool) -> bool:
+        async with self._write_lock:
+            record = next((r for r in self.records if r.get("id") == conversation_id), None)
+            if record is None or bool(record.get("hidden")) == hidden:
+                return False
+            record["hidden"] = hidden
+            await self._async_save()
+        return True
+
+    async def async_delete(self, conversation_id: str) -> bool:
+        """Einen Turn endgültig entfernen und als gelöscht merken."""
+        async with self._write_lock:
+            keep = [r for r in self.records if str(r.get("id")) != conversation_id]
+            removed = len(self.records) - len(keep)
+            if not removed:
+                return False
+            self.records = keep
+            self.deleted_ids.add(str(conversation_id))
+            await self._async_save()
+        return True
+
+    async def async_delete_all(self) -> int:
+        """Das gesamte Archiv leeren (alle IDs als gelöscht merken)."""
+        async with self._write_lock:
+            removed = len(self.records)
+            if not removed:
+                return 0
+            self.deleted_ids.update(str(r.get("id")) for r in self.records)
+            self.records = []
+            await self._async_save()
+        return removed
+
+    async def async_set_active(self, turn: dict[str, Any] | None) -> bool:
+        if turn == self.active_turn:
+            return False
+        self.active_turn = turn
+        self.active_updated = datetime.now().astimezone().isoformat(timespec="microseconds")
+        self._fire_updated()
+        return True
+
+    # ---------- Aufräumen / Migration ----------
+    def _prune_records(self) -> bool:
+        cutoff = _cutoff(self.retention_days)
+        keep: list[dict[str, Any]] = []
+        for record in self.records:
+            created = _created_at(record)
+            if created is not None and created < cutoff:
+                self.deleted_ids.add(str(record.get("id") or ""))
+                continue
+            keep.append(record)
+        if len(keep) == len(self.records):
+            return False
+        self.records = keep
+        return True
+
+    async def async_prune(self) -> None:
+        async with self._write_lock:
+            if self._prune_records():
+                await self._async_save()
+
+    async def async_import_legacy(self) -> int:
+        """Altes Archiv der Integration voice_logs einmalig übernehmen."""
+        if self.records:
+            return 0
+        imported: list[dict[str, Any]] = []
+        for path in sorted(STORAGE_DIR.glob(LEGACY_STORE_PATTERN)):
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            records = (payload.get("data") or {}).get("records") or []
+            if not isinstance(records, list):
+                continue
+            for record in records:
+                if not isinstance(record, dict):
+                    continue
+                run_id = str(record.get("id") or record.get("run_id") or "")
+                if not run_id or run_id in self.deleted_ids:
+                    continue
+                imported.append({**record, "id": run_id, "run_id": run_id})
+            hidden = (payload.get("data") or {}).get("deleted_ids") or []
+            if isinstance(hidden, list):
+                self.deleted_ids.update(str(item) for item in hidden)
+        if not imported:
+            return 0
+        imported.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
+        async with self._write_lock:
+            self.records = imported
+            await self._async_save()
+        _LOGGER.info("Assistant Log: %s Einträge aus voice_logs übernommen", len(imported))
+        return len(imported)

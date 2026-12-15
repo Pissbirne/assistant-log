@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Assistant Log",
+        "description": "Records Assist pipeline conversations and ships the matching dashboard card."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Assistant Log is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Retention",
+        "data": {
+          "retention_days": "Keep entries for (days, 0 = unlimited)"
+        }
+      }
+    }
+  },
+  "services": {
+    "hide_conversation": {
+      "name": "Hide conversation",
+      "description": "Hides a conversation from the list without deleting it.",
+      "fields": {
+        "conversation_id": {
+          "name": "Identifier",
+          "description": "The id of the entry from the card."
+        }
+      }
+    },
+    "restore_conversation": {
+      "name": "Restore conversation",
+      "description": "Makes a hidden conversation visible again.",
+      "fields": {
+        "conversation_id": {
+          "name": "Identifier",
+          "description": "The id of the entry from the card."
+        }
+      }
+    },
+    "delete_turn": {
+      "name": "Delete conversation",
+      "description": "Permanently removes a conversation from the archive.",
+      "fields": {
+        "conversation_id": {
+          "name": "Identifier",
+          "description": "The id of the entry from the card."
+        }
+      }
+    },
+    "delete_all": {
+      "name": "Clear archive",
+      "description": "Permanently deletes all stored conversations."
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Assistant Log",
+        "description": "Zeichnet die Gespräche der Assist-Pipeline auf und liefert die passende Dashboard-Karte mit."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Assistant Log ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Aufbewahrung",
+        "data": {
+          "retention_days": "Einträge aufbewahren (Tage, 0 = unbegrenzt)"
+        }
+      }
+    }
+  },
+  "services": {
+    "hide_conversation": {
+      "name": "Unterhaltung ausblenden",
+      "description": "Blendet eine Unterhaltung aus der Liste aus, ohne sie zu löschen.",
+      "fields": {
+        "conversation_id": {
+          "name": "Kennung",
+          "description": "Die id des Eintrags aus der Karte."
+        }
+      }
+    },
+    "restore_conversation": {
+      "name": "Unterhaltung wiederherstellen",
+      "description": "Macht eine ausgeblendete Unterhaltung wieder sichtbar.",
+      "fields": {
+        "conversation_id": {
+          "name": "Kennung",
+          "description": "Die id des Eintrags aus der Karte."
+        }
+      }
+    },
+    "delete_turn": {
+      "name": "Unterhaltung löschen",
+      "description": "Entfernt eine Unterhaltung endgültig aus dem Archiv.",
+      "fields": {
+        "conversation_id": {
+          "name": "Kennung",
+          "description": "Die id des Eintrags aus der Karte."
+        }
+      }
+    },
+    "delete_all": {
+      "name": "Archiv leeren",
+      "description": "Löscht alle gespeicherten Unterhaltungen endgültig."
+    }
+  }
+}

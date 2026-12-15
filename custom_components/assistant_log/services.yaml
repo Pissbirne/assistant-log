@@ -1,0 +1,36 @@
+hide_conversation:
+  name: Unterhaltung ausblenden
+  description: Blendet eine Unterhaltung aus der Liste aus, ohne sie zu löschen.
+  fields:
+    conversation_id:
+      name: Kennung
+      description: Die id des Eintrags aus der Karte.
+      required: true
+      selector:
+        text:
+
+restore_conversation:
+  name: Unterhaltung wiederherstellen
+  description: Macht eine ausgeblendete Unterhaltung wieder sichtbar.
+  fields:
+    conversation_id:
+      name: Kennung
+      description: Die id des Eintrags aus der Karte.
+      required: true
+      selector:
+        text:
+
+delete_turn:
+  name: Unterhaltung löschen
+  description: Entfernt eine Unterhaltung endgültig aus dem Archiv.
+  fields:
+    conversation_id:
+      name: Kennung
+      description: Die id des Eintrags aus der Karte.
+      required: true
+      selector:
+        text:
+
+delete_all:
+  name: Archiv leeren
+  description: Löscht alle gespeicherten Unterhaltungen endgültig.
