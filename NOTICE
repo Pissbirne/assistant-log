@@ -1,0 +1,15 @@
+Assistant Log
+Copyright (c) 2026 Pissbirne
+
+This project contains code derived from the "voice-logs" integration:
+
+    https://github.com/ollisulopuisto/voice-logs
+    Copyright (c) Olli Sulopuisto
+    Licensed under the MIT License
+
+Derived portion:
+    custom_components/assistant_log/history.py
+    (parsing of Assist pipeline runs and the collection of executed actions)
+
+The remainder of the integration (storage, services, websocket API, dashboard card)
+was written for this project.
