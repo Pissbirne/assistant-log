@@ -1,13 +1,20 @@
 {
   "domain": "assistant_log",
   "name": "Assistant Log",
-  "codeowners": ["@Pissbirne"],
+  "codeowners": [
+    "@Pissbirne"
+  ],
   "config_flow": true,
-  "dependencies": ["assist_pipeline", "frontend", "http", "websocket_api"],
+  "dependencies": [
+    "assist_pipeline",
+    "frontend",
+    "http",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/Pissbirne/assistant-log",
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/Pissbirne/assistant-log/issues",
   "requirements": [],
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

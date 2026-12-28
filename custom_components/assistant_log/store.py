@@ -23,7 +23,6 @@ from .history import history_page
 _LOGGER = logging.getLogger(__name__)
 
 STORE_VERSION = 1
-STORAGE_DIR = Path("/config/.storage")
 
 
 def _cutoff(retention_days: int) -> datetime:
@@ -167,6 +166,32 @@ class TranscriptStore:
         return True
 
     # ---------- Aufräumen / Migration ----------
+    def _legacy_records(self) -> tuple[list[dict[str, Any]], set[str]]:
+        """Altes voice_logs-Archiv lesen – blockierend, läuft im Executor."""
+        storage_dir = Path(self.hass.config.path(".storage"))
+        found: list[dict[str, Any]] = []
+        deleted: set[str] = set()
+        if not storage_dir.is_dir():
+            return found, deleted
+        for path in sorted(storage_dir.glob(LEGACY_STORE_PATTERN)):
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            data = payload.get("data") or {}
+            records = data.get("records") or []
+            if isinstance(records, list):
+                for record in records:
+                    if not isinstance(record, dict):
+                        continue
+                    run_id = str(record.get("id") or record.get("run_id") or "")
+                    if run_id:
+                        found.append({**record, "id": run_id, "run_id": run_id})
+            raw_deleted = data.get("deleted_ids") or []
+            if isinstance(raw_deleted, list):
+                deleted.update(str(item) for item in raw_deleted)
+        return found, deleted
+
     def _prune_records(self) -> bool:
         cutoff = _cutoff(self.retention_days)
         keep: list[dict[str, Any]] = []
@@ -187,28 +212,15 @@ class TranscriptStore:
                 await self._async_save()
 
     async def async_import_legacy(self) -> int:
-        """Altes Archiv der Integration voice_logs einmalig übernehmen."""
+        """Altes Archiv der Integration voice_logs einmalig übernehmen.
+
+        Dateizugriff läuft im Executor, damit der Event-Loop nicht blockiert.
+        """
         if self.records:
             return 0
-        imported: list[dict[str, Any]] = []
-        for path in sorted(STORAGE_DIR.glob(LEGACY_STORE_PATTERN)):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            records = (payload.get("data") or {}).get("records") or []
-            if not isinstance(records, list):
-                continue
-            for record in records:
-                if not isinstance(record, dict):
-                    continue
-                run_id = str(record.get("id") or record.get("run_id") or "")
-                if not run_id or run_id in self.deleted_ids:
-                    continue
-                imported.append({**record, "id": run_id, "run_id": run_id})
-            hidden = (payload.get("data") or {}).get("deleted_ids") or []
-            if isinstance(hidden, list):
-                self.deleted_ids.update(str(item) for item in hidden)
+        imported, deleted = await self.hass.async_add_executor_job(self._legacy_records)
+        self.deleted_ids.update(deleted)
+        imported = [r for r in imported if r["id"] not in self.deleted_ids]
         if not imported:
             return 0
         imported.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
