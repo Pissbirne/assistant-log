@@ -30,7 +30,7 @@ class AssistantLogConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class AssistantLogOptionsFlow(OptionsFlow):
-    """Aufbewahrungsdauer in Tagen."""
+    """Aufbewahrungsdauer und – ausdrücklich – der Import eines fremden Archivs."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         import voluptuous as vol
@@ -45,6 +45,10 @@ class AssistantLogOptionsFlow(OptionsFlow):
                         "retention_days",
                         default=int(self.config_entry.options.get("retention_days", 90)),
                     ): vol.All(vol.Coerce(int), vol.Range(min=0, max=3650)),
+                    vol.Optional(
+                        "import_legacy",
+                        default=bool(self.config_entry.options.get("import_legacy", False)),
+                    ): bool,
                 }
             ),
         )

@@ -15,7 +15,11 @@
       "init": {
         "title": "Retention",
         "data": {
-          "retention_days": "Keep entries for (days, 0 = unlimited)"
+          "retention_days": "Keep entries for (days, 0 = unlimited)",
+          "import_legacy": "Import the voice-logs archive once"
+        },
+        "data_description": {
+          "import_legacy": "Reads the storage files of another integration. Runs once on the next start, never again afterwards."
         }
       }
     }

@@ -15,7 +15,11 @@
       "init": {
         "title": "Aufbewahrung",
         "data": {
-          "retention_days": "Einträge aufbewahren (Tage, 0 = unbegrenzt)"
+          "retention_days": "Einträge aufbewahren (Tage, 0 = unbegrenzt)",
+          "import_legacy": "Archiv der Integration voice-logs einmalig übernehmen"
+        },
+        "data_description": {
+          "import_legacy": "Liest die Dateien einer anderen Integration aus dem Konfigurationsordner. Nur einmalig beim nächsten Start, danach nicht erneut."
         }
       }
     }

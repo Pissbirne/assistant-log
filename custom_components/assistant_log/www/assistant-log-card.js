@@ -37,6 +37,7 @@ const STRINGS = {
     tapHint: "Menü: Ausblenden oder Löschen",
     hiddenTag: "ausgeblendet",
     error: "Verlauf konnte nicht geladen werden",
+    noAccess: "Nur Administratoren können das Sprachprotokoll sehen.",
     deleteFailed: "Löschen fehlgeschlagen",
     hideFailed: "Ausblenden fehlgeschlagen",
     live: "läuft gerade",
@@ -68,6 +69,7 @@ const STRINGS = {
     tapHint: "Menu: hide or delete",
     hiddenTag: "hidden",
     error: "Could not load the log",
+    noAccess: "Only administrators can see the conversation log.",
     deleteFailed: "Delete failed",
     hideFailed: "Hide failed",
     live: "running",
@@ -200,7 +202,8 @@ class AssistantLogCard extends HTMLElement {
       this._total = res.total || 0;
       this._error = "";
     } catch (err) {
-      this._error = this._t("error");
+      const reason = String((err && err.message) || err || "");
+      this._error = /unauthori[sz]ed|admin/i.test(reason) ? this._t("noAccess") : this._t("error");
     }
     if (!quiet) this._busy = false;
     this._render();

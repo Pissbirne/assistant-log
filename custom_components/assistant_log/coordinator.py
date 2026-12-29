@@ -37,13 +37,13 @@ class AssistHistoryCoordinator:
         entry.async_on_unload(self.hass.bus.async_listen("call_service", self._on_service_call))
         entry.async_on_unload(self.hass.bus.async_listen("automation_triggered", self._on_automation_triggered))
         entry.async_on_unload(async_track_time_interval(self.hass, self._async_interval_refresh, POLL_INTERVAL))
-        entry.async_on_unload(
-            async_track_state_change_filtered(
-                self.hass,
-                TrackStates(False, set(), {"assist_satellite"}),
-                self._on_satellite_state,
-            )
+        satellite_tracker = async_track_state_change_filtered(
+            self.hass,
+            TrackStates(False, set(), {"assist_satellite"}),
+            self._on_satellite_state,
         )
+        # Der Tracker selbst ist nicht aufrufbar, nur seine async_remove-Methode.
+        entry.async_on_unload(satellite_tracker.async_remove)
         await self.async_refresh()
 
     @callback

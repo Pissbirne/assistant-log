@@ -53,6 +53,7 @@ class TranscriptStore:
         self.active_turn: dict[str, Any] | None = None
         self.active_updated = ""
         self.retention_days = 90
+        self.legacy_imported = False
         self.updated_at = ""
 
     # ---------- Laden / Speichern ----------
@@ -65,6 +66,7 @@ class TranscriptStore:
         self.updated_at = str(data.get("updated_at", ""))
         deleted = data.get("deleted_ids", [])
         self.deleted_ids = {str(item) for item in deleted} if isinstance(deleted, list) else set()
+        self.legacy_imported = bool(data.get("legacy_imported", False))
 
     async def _async_save(self) -> None:
         self.updated_at = datetime.now().astimezone().isoformat(timespec="microseconds")
@@ -73,6 +75,7 @@ class TranscriptStore:
                 "records": self.records,
                 "updated_at": self.updated_at,
                 "deleted_ids": sorted(self.deleted_ids),
+                "legacy_imported": self.legacy_imported,
             }
         )
         self._fire_updated()
@@ -214,9 +217,11 @@ class TranscriptStore:
     async def async_import_legacy(self) -> int:
         """Altes Archiv der Integration voice_logs einmalig übernehmen.
 
-        Dateizugriff läuft im Executor, damit der Event-Loop nicht blockiert.
+        Liest Dateien einer **fremden** Integration, deshalb nur, wenn ein
+        Administrator das in den Optionen ausdrücklich verlangt hat. Dateizugriff
+        läuft im Executor, damit der Event-Loop nicht blockiert.
         """
-        if self.records:
+        if self.legacy_imported or self.records:
             return 0
         imported, deleted = await self.hass.async_add_executor_job(self._legacy_records)
         self.deleted_ids.update(deleted)
@@ -226,6 +231,7 @@ class TranscriptStore:
         imported.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
         async with self._write_lock:
             self.records = imported
+            self.legacy_imported = True
             await self._async_save()
         _LOGGER.info("Assistant Log: %s Einträge aus voice_logs übernommen", len(imported))
         return len(imported)

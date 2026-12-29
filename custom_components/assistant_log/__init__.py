@@ -85,7 +85,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     store = TranscriptStore(hass, entry.entry_id)
     store.retention_days = int(entry.options.get("retention_days", 90))
     await store.async_load()
-    await store.async_import_legacy()
+    # Fremde Ablage: nur auf ausdrückliche Admin-Entscheidung (Standard: aus).
+    if entry.options.get("import_legacy", False):
+        await store.async_import_legacy()
     await store.async_prune()
 
     coordinator = AssistHistoryCoordinator(hass, store)
@@ -162,6 +164,7 @@ def _register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_DELETE_ALL, handle_delete_all, schema=vol.Schema({}))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/history/list",
@@ -173,7 +176,11 @@ def _register_services(hass: HomeAssistant) -> None:
 )
 @callback
 def websocket_history(hass: HomeAssistant, connection, msg: dict) -> None:
-    """Eine gefilterte Seite des Archivs plus laufenden und letzten Turn."""
+    """Eine gefilterte Seite des Archivs plus laufenden und letzten Turn.
+
+    Nur für Administratoren: das Archiv enthält die Gespräche aller Haushalts-
+    mitglieder, und Home Assistant zeigt diese Debug-Daten selbst nur Admins.
+    """
     store = _get_store(hass)
     page = store.page(
         query=msg["query"],
@@ -187,10 +194,11 @@ def websocket_history(hass: HomeAssistant, connection, msg: dict) -> None:
     )
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/updated/subscribe"})
 @callback
 def websocket_subscribe(hass: HomeAssistant, connection, msg: dict) -> None:
-    """Meldet jeder Änderung am Archiv, damit die Karte live nachlädt."""
+    """Meldet jeder Änderung am Archiv, damit die Karte live nachlädt (nur Admins)."""
     store = _get_store(hass)
 
     @callback

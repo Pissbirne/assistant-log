@@ -60,16 +60,26 @@ allow_delete: true         # show the menu (hide/delete) and the "delete all" bu
 
 All four take `conversation_id` (except `delete_all`) and require an administrator.
 
+## Access
+
+The archive holds what everybody in the house said to Assist, so reading it is **admin only**:
+`assistant_log/history/list` and `assistant_log/updated/subscribe` require an administrator,
+and so do the four services. Home Assistant itself only shows the underlying pipeline data to
+administrators. The card shows a short note instead of the list for other users.
+
 ## Where the data lives
 
 `/config/.storage/assistant_log_<entry_id>_transcripts` — a plain JSON file inside your
 Home Assistant configuration. Conversations are stored **unencrypted**, like the rest of
 Home Assistant's storage. Deleting is final; there is no trash bin.
 
-## Migrating from `voice-logs`
+## Migrating from `voice-logs` (optional)
 
-If the old integration's store file (`voice_logs_*_transcripts`) is still present, its
-entries are imported once on first start, including the recorded deletions.
+The integration does **not** touch other integrations' storage by default. If you still have
+the old `voice-logs` archive and want it carried over, enable
+*Import the voice-logs archive once* in the integration options. That is an explicit
+administrator decision: it reads the files of another integration from the configuration
+folder, runs once on the next start, and never again afterwards.
 
 ## How it works
 
